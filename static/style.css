@@ -1,0 +1,25 @@
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+    width: 6px;
+}
+::-webkit-scrollbar-track {
+    background: #1f2937; 
+}
+::-webkit-scrollbar-thumb {
+    background: #4b5563; 
+    border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: #fbbf24; /* yellow-400 */
+}
+
+/* Map Grayscale effect for "Scanner" vibe */
+/* .grayscale-map iframe {
+    filter: grayscale(80%) invert(10%) contrast(120%);
+} */
+/* Note: Direct filter on the map container often breaks interaction layers or street view.
+   So we applied mapped styles in JS instead for the dark theme. */
+
+.search-btn:active {
+    transform: scale(0.98);
+}

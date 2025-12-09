@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stripe Hunter Osaka</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <!-- Load Google Maps API -->
+    <script src="{{ url_for('static', filename='script.js') }}" defer></script>
+    <script src="https://maps.googleapis.com/maps/api/js?key={{ api_key }}&libraries=places&v=weekly&callback=initMap"
+        defer></script>
+</head>
+
+<body class="bg-gray-900 text-white font-['Inter'] h-screen flex flex-col overflow-hidden">
+
+    <!-- Header -->
+    <header class="bg-gray-800 border-b border-gray-700 p-4 flex justify-between items-center shadow-md z-10">
+        <div class="flex items-center gap-3">
+            <div class="h-8 w-8 bg-yellow-400 transform -skew-x-12 flex items-center justify-center">
+                <div class="h-full w-2 bg-black"></div>
+            </div>
+            <h1 class="text-xl font-bold tracking-wider text-yellow-400">STRIPE HUNTER <span
+                    class="text-xs text-gray-400 font-normal">OSAKA EDITION</span></h1>
+        </div>
+        <div class="text-xs text-gray-500">API Key Active</div>
+    </header>
+
+    <!-- Main Content -->
+    <div class="flex flex-1 overflow-hidden">
+
+        <!-- Sidebar Controls -->
+        <aside class="w-80 bg-gray-800 flex flex-col border-r border-gray-700 shadow-xl z-20">
+            <div class="p-6 border-b border-gray-700">
+                <h2 class="text-sm uppercase text-gray-400 font-semibold mb-4 tracking-wider">Target Patterns</h2>
+
+                <div class="space-y-3">
+                    <button onclick="searchPattern('railway crossing')"
+                        class="search-btn group w-full text-left p-3 rounded bg-gray-700 hover:bg-yellow-500 hover:text-black transition-all duration-200 border border-transparent hover:border-yellow-400 flex items-center gap-3">
+                        <span class="text-xl group-hover:scale-110 transition-transform">🚃</span>
+                        <div>
+                            <div class="font-bold">Railway Crossings</div>
+                            <div class="text-xs text-gray-400 group-hover:text-black/70">踏切 (Fumikiri)</div>
+                        </div>
+                    </button>
+
+                    <button onclick="searchPattern('toll gate')"
+                        class="search-btn group w-full text-left p-3 rounded bg-gray-700 hover:bg-yellow-500 hover:text-black transition-all duration-200 border border-transparent hover:border-yellow-400 flex items-center gap-3">
+                        <span class="text-xl group-hover:scale-110 transition-transform">🚧</span>
+                        <div>
+                            <div class="font-bold">Toll Gates</div>
+                            <div class="text-xs text-gray-400 group-hover:text-black/70">料金所 (Ryokinjo)</div>
+                        </div>
+                    </button>
+
+                    <button onclick="searchPattern('industrial factory')"
+                        class="search-btn group w-full text-left p-3 rounded bg-gray-700 hover:bg-yellow-500 hover:text-black transition-all duration-200 border border-transparent hover:border-yellow-400 flex items-center gap-3">
+                        <span class="text-xl group-hover:scale-110 transition-transform">🏭</span>
+                        <div>
+                            <div class="font-bold">Industrial Zones</div>
+                            <div class="text-xs text-gray-400 group-hover:text-black/70">工場地帯 (Kojo)</div>
+                        </div>
+                    </button>
+
+                    <button onclick="searchPattern('junction')"
+                        class="search-btn group w-full text-left p-3 rounded bg-gray-700 hover:bg-yellow-500 hover:text-black transition-all duration-200 border border-transparent hover:border-yellow-400 flex items-center gap-3">
+                        <span class="text-xl group-hover:scale-110 transition-transform">🛣️</span>
+                        <div>
+                            <div class="font-bold">Junctions</div>
+                            <div class="text-xs text-gray-400 group-hover:text-black/70">ジャンクション (Junction)</div>
+                        </div>
+                    </button>
+
+                    <button onclick="searchPattern('under construction')"
+                        class="search-btn group w-full text-left p-3 rounded bg-gray-700 hover:bg-yellow-500 hover:text-black transition-all duration-200 border border-transparent hover:border-yellow-400 flex items-center gap-3">
+                        <span class="text-xl group-hover:scale-110 transition-transform">🏗️</span>
+                        <div>
+                            <div class="font-bold">Construction Sites</div>
+                            <div class="text-xs text-gray-400 group-hover:text-black/70">工事現場 (Koji-genba)</div>
+                        </div>
+                    </button>
+                </div>
+
+                <div class="mt-6">
+                    <label class="text-xs uppercase text-gray-500 block mb-2">Custom Search</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="customSearch" placeholder="e.g. Zebra Zone"
+                            class="flex-1 bg-gray-900 border border-gray-600 rounded px-3 py-2 text-sm focus:outline-none focus:border-yellow-400 text-white">
+                        <button onclick="handleCustomSearch()"
+                            class="bg-gray-700 hover:bg-yellow-400 hover:text-black px-3 rounded transition-colors">🔍</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-4" id="results-container">
+                <div class="text-center text-gray-500 mt-10 text-sm">
+                    Select a category to begin scanning...
+                </div>
+            </div>
+        </aside>
+
+        <!-- Map Area -->
+        <main class="flex-1 relative bg-gray-900">
+            <div id="map" class="w-full h-full grayscale-map"></div>
+
+            <!-- Overlay Loading -->
+            <div id="loading"
+                class="absolute inset-0 bg-black/50 flex items-center justify-center hidden backdrop-blur-sm z-50">
+                <div class="text-yellow-400 animate-pulse text-2xl font-bold tracking-widest">SCANNING...</div>
+            </div>
+
+            <!-- Street View Overlay (Hidden by default) -->
+            <div id="street-view-modal"
+                class="absolute inset-4 bg-gray-900 border border-gray-600 shadow-2xl z-40 hidden flex flex-col">
+                <div class="bg-black p-2 flex justify-between items-center">
+                    <span class="font-mono text-yellow-400 text-sm">STREET VIEW FEED</span>
+                    <button onclick="closeStreetView()" class="text-gray-400 hover:text-white">✕ CLOSE</button>
+                </div>
+                <div id="street-view-container" class="flex-1"></div>
+            </div>
+        </main>
+
+    </div>
+</body>
+
+</html>
