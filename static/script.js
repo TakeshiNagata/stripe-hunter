@@ -3,6 +3,7 @@ let service;
 let markers = [];
 let infoWindow;
 let panorama;
+let geocoder;
 
 function initMap() {
     // Center of Osaka
@@ -109,6 +110,66 @@ function initMap() {
         }
     );
     map.setStreetView(panorama);
+
+    // Init Geocoder
+    geocoder = new google.maps.Geocoder();
+}
+
+function updateLocation() {
+    const input = document.getElementById('targetLocation');
+    const locationName = input.value;
+    const btn = document.querySelector('button[onclick="updateLocation()"]');
+
+    if (!locationName) return;
+
+    // UI Feedback: Loading
+    const originalContent = btn.innerHTML;
+    btn.innerHTML = '⏳';
+    btn.disabled = true;
+
+    // Use Geocoding API (Restored)
+    if (!geocoder) geocoder = new google.maps.Geocoder();
+
+    geocoder.geocode({ 'address': locationName }, function (results, status) {
+        if (status === 'OK' && results && results[0]) {
+            if (results[0].geometry.viewport) {
+                map.fitBounds(results[0].geometry.viewport);
+            } else {
+                map.setCenter(results[0].geometry.location);
+                map.setZoom(13);
+            }
+
+            // UI Feedback: Success
+            btn.innerHTML = '✅';
+            btn.classList.add('bg-green-600', 'text-white');
+            btn.classList.remove('bg-gray-700', 'hover:bg-yellow-400');
+
+            setTimeout(() => {
+                btn.innerHTML = originalContent;
+                btn.disabled = false;
+                btn.classList.remove('bg-green-600', 'text-white');
+                btn.classList.add('bg-gray-700', 'hover:bg-yellow-400');
+            }, 2000);
+
+        } else {
+            console.error('Geocode failed: ' + status);
+            // UI Feedback: Error
+            btn.innerHTML = '❌';
+            btn.classList.add('bg-red-600', 'text-white');
+
+            setTimeout(() => {
+                btn.innerHTML = originalContent;
+                btn.disabled = false;
+                btn.classList.remove('bg-red-600', 'text-white');
+            }, 2000);
+
+            if (status === 'REQUEST_DENIED') {
+                alert('Error: API Key may not support Geocoding. Check Cloud Console.');
+            } else {
+                alert('Location not found: ' + status);
+            }
+        }
+    });
 }
 
 function handleCustomSearch() {
@@ -129,8 +190,11 @@ function searchPattern(keyword) {
     const resultsContainer = document.getElementById('results-container');
     resultsContainer.innerHTML = '';
 
+    // Get target location from input
+    const locationVal = document.getElementById('targetLocation').value || "Osaka";
+
     const request = {
-        query: `${keyword} in Osaka`,
+        query: `${keyword} in ${locationVal}`,
         fields: ['name', 'geometry', 'formatted_address', 'place_id'],
     };
 
@@ -373,4 +437,5 @@ window.searchPattern = searchPattern;
 window.closeStreetView = closeStreetView;
 window.analyzeCurrentView = analyzeCurrentView;
 window.autoScan = autoScan;
+window.updateLocation = updateLocation;
 window.toggleDebugView = toggleDebugView;
