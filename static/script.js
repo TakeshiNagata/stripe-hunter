@@ -230,7 +230,147 @@ function closeStreetView() {
     panorama.setVisible(false);
 }
 
+
+async function analyzeCurrentView() {
+    if (!panorama || !panorama.getVisible()) return;
+
+    const btn = document.querySelector('button[onclick="analyzeCurrentView()"]');
+    const originalText = btn.innerHTML;
+    btn.innerHTML = '<span class="animate-spin">⚙️</span> PROCESSING...';
+    btn.disabled = true;
+
+    try {
+        const pos = panorama.getPosition();
+        const pov = panorama.getPov();
+
+        const response = await fetch(`/api/analyze?lat=${pos.lat()}&lng=${pos.lng()}&heading=${pov.heading}`);
+        const data = await response.json();
+
+        const resultDiv = document.getElementById('analysis-result');
+        const scoreValue = document.getElementById('score-value');
+        const scoreBar = document.getElementById('score-bar');
+
+        resultDiv.classList.remove('hidden');
+
+        // Count up animation
+        let currentScore = 0;
+        const targetScore = data.score;
+        const duration = 1000;
+        const startTime = performance.now();
+
+        function update(currentTime) {
+            const elapsed = currentTime - startTime;
+            const progress = Math.min(elapsed / duration, 1);
+
+            // Ease out
+            const ease = 1 - Math.pow(1 - progress, 3);
+
+            currentScore = Math.floor(targetScore * ease);
+            scoreValue.innerText = currentScore;
+            scoreBar.style.width = `${currentScore}%`;
+
+            // Color based on score
+            if (currentScore > 70) {
+                scoreValue.className = "text-xl font-bold text-red-500 animate-pulse";
+            } else if (currentScore > 40) {
+                scoreValue.className = "text-xl font-bold text-yellow-400";
+            } else {
+                scoreValue.className = "text-xl font-bold text-gray-400";
+            }
+
+            if (progress < 1) {
+                requestAnimationFrame(update);
+            }
+        }
+
+        requestAnimationFrame(update);
+
+    } catch (e) {
+        console.error(e);
+        alert('Analysis failed');
+    } finally {
+        btn.innerHTML = originalText;
+        btn.disabled = false;
+    }
+}
+
+
+async function autoScan() {
+    if (!panorama || !panorama.getVisible()) return;
+
+    const btn = document.querySelector('button[onclick="autoScan()"]');
+    const originalContent = btn.innerHTML;
+    btn.innerHTML = '<span class="animate-spin">🔄</span> SCANNING...';
+    btn.disabled = true;
+    btn.classList.remove('animate-pulse');
+
+    try {
+        const pos = panorama.getPosition();
+
+        // Call Backend
+        const response = await fetch(`/api/scan_surroundings?lat=${pos.lat()}&lng=${pos.lng()}`);
+        const data = await response.json();
+
+        if (data.error) throw new Error(data.error);
+
+        // Determine rotation direction (shortest path)
+        const currentHeading = panorama.getPov().heading;
+        const targetHeading = data.best_heading;
+
+        // Simple rotation animation
+        panorama.setPov({
+            heading: targetHeading,
+            pitch: 0
+        });
+
+        // Show result automatically
+        const scoreValue = document.getElementById('score-value');
+        const scoreBar = document.getElementById('score-bar');
+        const resultDiv = document.getElementById('analysis-result');
+
+        resultDiv.classList.remove('hidden');
+        scoreValue.innerText = data.max_score;
+        scoreBar.style.width = `${data.max_score}%`;
+
+        if (data.max_score > 70) {
+            scoreValue.className = "text-xl font-bold text-red-500 animate-pulse";
+            // Auto Zoom in for "Close Up" if score is high
+            setTimeout(() => {
+                panorama.setZoom(3);
+            }, 1000);
+        } else {
+            scoreValue.className = "text-xl font-bold text-yellow-400";
+            panorama.setZoom(1); // Reset zoom if low score
+        }
+
+        // Store debug image
+        if (data.debug_image) {
+            const debugImg = document.getElementById('debug-image');
+            debugImg.src = `data:image/jpeg;base64,${data.debug_image}`;
+        }
+
+    } catch (e) {
+        console.error(e);
+        alert('Scan failed: ' + e.message);
+    } finally {
+        btn.innerHTML = originalContent;
+        btn.disabled = false;
+    }
+}
+
+function toggleDebugView() {
+    const overlay = document.getElementById('debug-view-overlay');
+    if (overlay.classList.contains('hidden')) {
+        overlay.classList.remove('hidden');
+    } else {
+        overlay.classList.add('hidden');
+    }
+}
+
 window.initMap = initMap;
 window.handleCustomSearch = handleCustomSearch;
 window.searchPattern = searchPattern;
 window.closeStreetView = closeStreetView;
+window.analyzeCurrentView = analyzeCurrentView;
+window.autoScan = autoScan;
+window.toggleDebugView = toggleDebugView;
