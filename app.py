@@ -101,50 +101,102 @@ def scan_surroundings():
         'results': results
     })
 
+# ========== AI STRIPE DETECTION (CLIP) ==========
+from transformers import CLIPProcessor, CLIPModel
+from PIL import Image
+import base64
+
+# Global Model Cache
+clip_model = None
+clip_processor = None
+
+def load_ai_model():
+    global clip_model, clip_processor
+    if clip_model is None:
+        print("Loading CLIP Model (One-time setup)...")
+        # Use a smaller, faster model: standard VIT-B/32
+        model_id = "openai/clip-vit-base-patch32"
+        clip_model = CLIPModel.from_pretrained(model_id)
+        clip_processor = CLIPProcessor.from_pretrained(model_id)
+        print("CLIP Framework Loaded.")
+
+def detect_stripes_ai(cv2_image):
+    """
+    Uses OpenAI CLIP to detect if the image contains warning stripes/markers
+    by comparing it against text prompts.
+    """
+    load_ai_model()
+
+    # Convert CV2 (BGR) to PIL (RGB)
+    img_rgb = cv2.cvtColor(cv2_image, cv2.COLOR_BGR2RGB)
+    pil_image = Image.fromarray(img_rgb)
+
+    # Define prompts - Positive vs Negative
+    # Positive: What we WANT (Contextual stripes)
+    # Negative: What usually triggers false positives (Railings, Shadows, Stairs)
+    search_labels = [
+        "a yellow and black warning stripe pattern",
+        "red and white diagonal hazard markings",
+        "a black and yellow construction fence",
+        "a barber pole stripe",
+        "a warning sign with diagonal stripes"
+    ]
+    
+    ignore_labels = [
+        "a regular street scene",
+        "metal railing",
+        "staircase handrail",
+        "shadows on the ground",
+        "power lines",
+        "a car",
+        "building windows"
+    ]
+
+    all_labels = search_labels + ignore_labels
+
+    # Run Inference
+    inputs = clip_processor(
+        text=all_labels, 
+        images=pil_image, 
+        return_tensors="pt", 
+        padding=True
+    )
+
+    outputs = clip_model(**inputs)
+    logits_per_image = outputs.logits_per_image  # image-text similarity score
+    probs = logits_per_image.softmax(dim=1)  # softmax to get probabilities
+
+    # Sum up probabilities of POSITIVE labels
+    # search_labels indices are 0 to len(search_labels)-1
+    positive_prob = probs[0, :len(search_labels)].sum().item()
+    
+    # Scale to 0-100 score
+    # CLIP is quite confident, so even 0.2 is significant if others are low.
+    # But usually softmax sums to 1.
+    # If positive_prob > 0.5, it means it's MORE likely to be stripes than noise.
+    
+    score = int(positive_prob * 100)
+    
+    # Boost logic: If it's very confident (>80%), peg to 99
+    if score > 80: score = 95
+    # If it's confused (near 50/50), dampen it.
+    if score < 40: score = int(score * 0.5)
+
+    return score, positive_prob
+
+
+# Wrapper to replace old function signature
 def detect_diagonal_stripes(img):
-    """
-    Detects diagonal stripes by analyzing gradient orientations.
-    Returns a score from 0 to 100.
-    """
-    # Grayscale
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    # Call AI
+    score, prob = detect_stripes_ai(img)
     
-    # Calculate Gradients (Sobel)
-    gx = cv2.Sobel(gray, cv2.CV_64F, 1, 0, ksize=3)
-    gy = cv2.Sobel(gray, cv2.CV_64F, 0, 1, ksize=3)
-    
-    # Magnitude and Angle
-    mag, angle = cv2.cartToPolar(gx, gy, angleInDegrees=True)
-    
-    # Threshold to ignore weak edges (noise)
-    strong_edges = mag > 50
-    
-    # Filter for Diagonal Angles (45 degrees +/- 5, 135 degrees +/- 5)
-    # 40-50 and 220-230 for 45 deg line
-    # 130-140 and 310-320 for 135 deg line
-    mask_45 = ((angle > 40) & (angle < 50)) | ((angle > 220) & (angle < 230))
-    mask_135 = ((angle > 130) & (angle < 140)) | ((angle > 310) & (angle < 320))
-    
-    diagonal_edges = strong_edges & (mask_45 | mask_135)
-    
-    # Create Debug Image (Draw green lines on detected pixels)
-    debug_img = img.copy()
-    # Create a mask for coloring (BGR: Green = [0, 255, 0])
-    # We set pixels where diagonal_edges is True to Green
-    debug_img[diagonal_edges] = [0, 255, 0]
-    
-    # Encode debug image to base64
-    _, buffer = cv2.imencode('.jpg', debug_img)
-    import base64
+    # CLIP does not produce a visual debug image like the OpenCV method.
+    # For compatibility, we can return the original image as a "debug" image,
+    # or a blank image, or simply an empty string if not needed.
+    # Here, we'll return the original image as a placeholder debug image.
+    _, buffer = cv2.imencode('.jpg', img)
     debug_b64 = base64.b64encode(buffer).decode('utf-8')
-    
-    # Calculate Ratio
-    total_pixels = img.shape[0] * img.shape[1]
-    diagonal_pixel_count = np.sum(diagonal_edges)
-    
-    ratio = diagonal_pixel_count / total_pixels
-    score = min(100, int(ratio * 2000)) 
-    
+
     return score, debug_b64
 
 if __name__ == '__main__':

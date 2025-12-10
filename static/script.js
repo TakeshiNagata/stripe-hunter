@@ -185,6 +185,7 @@ function searchPattern(keyword) {
 
     // Clear old markers
     clearMarkers();
+    currentPlaces = []; // Reset storage
 
     // Clear results list
     const resultsContainer = document.getElementById('results-container');
@@ -202,6 +203,18 @@ function searchPattern(keyword) {
         loading.classList.add('hidden');
         if (status === google.maps.places.PlacesServiceStatus.OK && results) {
 
+            // Store for Auto Hunter
+            currentPlaces = results;
+
+            // Show Auto Hunter Header
+            const header = document.getElementById('results-header');
+            const count = document.getElementById('results-count');
+            const empty = document.getElementById('empty-state');
+
+            header.classList.remove('hidden');
+            empty.classList.add('hidden');
+            count.innerText = `${results.length} SPOTS FOUND`;
+
             // Adjust map bounds to show all results
             const bounds = new google.maps.LatLngBounds();
 
@@ -214,6 +227,7 @@ function searchPattern(keyword) {
             map.fitBounds(bounds);
 
         } else {
+            const resultsContainer = document.getElementById('results-container');
             resultsContainer.innerHTML = `<div class="text-red-400 text-center mt-4">No results found for "${keyword}"</div>`;
         }
     });
@@ -249,30 +263,25 @@ function createResultCard(place) {
     const container = document.getElementById('results-container');
 
     const card = document.createElement('div');
+    card.id = `card-${place.place_id}`;
     card.className = 'bg-gray-700/50 hover:bg-gray-700 p-3 rounded mb-3 cursor-pointer transition-colors border border-gray-600 hover:border-yellow-400 group';
-
-    // Use Street View Static API for thumbnail
-    // Note: We need the API Key here, but it's not exposed in JS variable easily unless we pass it.
-    // For now, we will use a generic map placeholder or try to construct the URL if the key was global.
-    // Hack: We know the key is in the script tag src.
-    // Let's just use a simple placeholder or no image to save quota/complexity if key is not available globally.
-    // Actually, I can extract it from the script tag if I really want, or just pass it in window.
-
-    // But let's just make it text-based for the list to be fast, and the interaction is "Click to see Street View".
 
     card.innerHTML = `
         <div class="flex justify-between items-start">
             <div>
                 <h3 class="font-bold text-yellow-400 group-hover:text-yellow-300 text-sm">${place.name}</h3>
                 <p class="text-xs text-gray-300 mt-1 truncate">${place.formatted_address}</p>
+                <div id="score-${place.place_id}" class="hidden mt-2 text-xs font-bold text-white bg-black/50 px-2 py-1 rounded inline-block">
+                    Pending...
+                </div>
             </div>
-            <span class="text-xs bg-black/30 px-1 rounded text-gray-400">ID: ${place.place_id.substring(0, 4)}...</span>
+            <span class="text-xs bg-black/30 px-1 rounded text-gray-400">ID: ${place.place_id.substring(0, 4)}</span>
         </div>
     `;
 
     card.onclick = () => {
         map.panTo(place.geometry.location);
-        map.setZoom(18); // Zoom in close to see features
+        map.setZoom(18);
         openStreetView(place.geometry.location);
     };
 
@@ -283,8 +292,6 @@ function openStreetView(location) {
     const modal = document.getElementById('street-view-modal');
     modal.classList.remove('hidden');
 
-    // Check for SV coverage logic is handled by the panorama object usually,
-    // but here we just try to set position.
     panorama.setPosition(location);
     panorama.setVisible(true);
 }
@@ -431,6 +438,7 @@ function toggleDebugView() {
     }
 }
 
+
 window.initMap = initMap;
 window.handleCustomSearch = handleCustomSearch;
 window.searchPattern = searchPattern;
@@ -439,3 +447,69 @@ window.analyzeCurrentView = analyzeCurrentView;
 window.autoScan = autoScan;
 window.updateLocation = updateLocation;
 window.toggleDebugView = toggleDebugView;
+window.scanAllResults = scanAllResults;
+
+// Store results for auto scan
+let currentPlaces = [];
+
+
+// Auto Hunter Logic (Final)
+async function scanAllResults() {
+    const btn = document.querySelector('button[onclick="scanAllResults()"]');
+    const originalText = btn.innerHTML;
+    btn.innerHTML = '⚡ RUNNING...';
+    btn.disabled = true;
+
+    for (let place of currentPlaces) {
+        const card = document.getElementById(`card-${place.place_id}`);
+        const scoreBadge = document.getElementById(`score-${place.place_id}`);
+
+        if (!card || !scoreBadge) continue;
+
+        scoreBadge.classList.remove('hidden');
+        scoreBadge.innerText = 'Analyzing...';
+        scoreBadge.className = "mt-2 text-xs font-bold text-gray-300 bg-gray-600 px-2 py-1 rounded inline-block animate-pulse";
+
+        try {
+            // Get location
+            const lat = place.geometry.location.lat();
+            const lng = place.geometry.location.lng();
+
+            // Use scan_surroundings for accuracy as requested ("Roller Strategy")
+            // This endpoint scans 8 directions, which is slow but accurate.
+            const response = await fetch(`/api/scan_surroundings?lat=${lat}&lng=${lng}`);
+            const data = await response.json();
+
+            if (data.max_score !== undefined) {
+                const score = data.max_score;
+                scoreBadge.innerText = `Score: ${score}`;
+                scoreBadge.classList.remove('animate-pulse');
+
+                if (score >= 40) {
+                    // High Score
+                    card.classList.add('border-green-500', 'bg-green-900/20');
+                    card.classList.remove('border-gray-600', 'bg-gray-700/50');
+                    scoreBadge.className = "mt-2 text-xs font-bold text-white bg-green-600 px-2 py-1 rounded inline-block";
+                } else {
+                    // Low Score - DIM IT
+                    card.style.opacity = '0.3';
+                    scoreBadge.className = "mt-2 text-xs font-bold text-gray-500 bg-black/30 px-2 py-1 rounded inline-block";
+                }
+            } else {
+                scoreBadge.innerText = 'Error';
+                scoreBadge.className = "mt-2 text-xs font-bold text-red-400 bg-black/30 px-2 py-1 rounded inline-block";
+            }
+
+        } catch (e) {
+            console.error(e);
+            scoreBadge.innerText = 'Failed';
+        }
+
+        // Small delay to prevent API flooding
+        await new Promise(r => setTimeout(r, 500));
+    }
+
+    btn.innerHTML = originalText;
+    btn.disabled = false;
+    alert('Auto Scan Completed!');
+}
