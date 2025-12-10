@@ -105,10 +105,24 @@
                 </div>
             </div>
 
-            <div class="flex-1 overflow-y-auto p-4" id="results-container">
-                <div class="text-center text-gray-500 mt-10 text-sm">
+            <div class="flex-1 overflow-y-auto p-4 relative" id="results-container-wrapper">
+                <!-- Results Header (Hidden by default) -->
+                <div id="results-header"
+                    class="hidden mb-4 flex justify-between items-center sticky top-0 bg-gray-800 z-10 py-2 border-b border-gray-700">
+                    <span id="results-count" class="text-xs font-bold text-yellow-500 uppercase">0 SPOTS FOUND</span>
+                    <button onclick="scanAllResults()"
+                        class="text-xs bg-yellow-500 hover:bg-yellow-400 text-black px-2 py-1 rounded font-bold transition-colors">
+                        ⚡ SCAN ALL
+                    </button>
+                </div>
+
+                <!-- Empty State -->
+                <div id="empty-state" class="text-center text-gray-500 mt-10 text-sm">
                     Select a category to begin scanning...
                 </div>
+
+                <!-- Results List -->
+                <div id="results-container"></div>
             </div>
         </aside>
 
@@ -161,8 +175,10 @@
                                 <button onclick="toggleDebugView()"
                                     class="text-gray-500 hover:text-white text-xs">✕</button>
                             </div>
-                            <img id="debug-image" src=""
-                                class="w-[300px] h-[300px] object-cover border border-green-500/50 bg-black">
+                            <div id="debug-content"
+                                class="w-[300px] min-h-[300px] border border-green-500/50 bg-black text-white p-2 text-xs font-mono overflow-y-auto">
+                                <div class="text-center text-gray-500 mt-10">Scanning...</div>
+                            </div>
                         </div>
                     </div>
                 </div>

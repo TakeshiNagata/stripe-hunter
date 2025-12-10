@@ -171,33 +171,30 @@ def detect_stripes_ai(cv2_image):
     positive_prob = probs[0, :len(search_labels)].sum().item()
     
     # Scale to 0-100 score
-    # CLIP is quite confident, so even 0.2 is significant if others are low.
-    # But usually softmax sums to 1.
-    # If positive_prob > 0.5, it means it's MORE likely to be stripes than noise.
-    
     score = int(positive_prob * 100)
     
-    # Boost logic: If it's very confident (>80%), peg to 99
+    # Boost logic: If it's very confident (>80%), peg to 95
     if score > 80: score = 95
     # If it's confused (near 50/50), dampen it.
     if score < 40: score = int(score * 0.5)
 
-    return score, positive_prob
+    # Return detailed probabilities for debugging
+    # We want to see what the AI thought about each label
+    debug_details = {}
+    for i, label in enumerate(all_labels):
+        prob = float(probs[0, i].item())
+        debug_details[label] = f"{prob*100:.1f}%"
+
+    return score, debug_details
 
 
 # Wrapper to replace old function signature
 def detect_diagonal_stripes(img):
     # Call AI
-    score, prob = detect_stripes_ai(img)
+    score, debug_details = detect_stripes_ai(img)
     
-    # CLIP does not produce a visual debug image like the OpenCV method.
-    # For compatibility, we can return the original image as a "debug" image,
-    # or a blank image, or simply an empty string if not needed.
-    # Here, we'll return the original image as a placeholder debug image.
-    _, buffer = cv2.imencode('.jpg', img)
-    debug_b64 = base64.b64encode(buffer).decode('utf-8')
-
-    return score, debug_b64
+    # We return the dict directly efficiently
+    return score, debug_details
 
 if __name__ == '__main__':
     app.run(debug=True, port=8080)
